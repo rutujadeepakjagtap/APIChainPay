@@ -1,0 +1,23 @@
+# Local dependencies and generated build output.
+node_modules/
+.next/
+frontend/.next/
+coverage/
+dist/
+
+# Hardhat compilation folders.
+artifacts/
+cache/
+blockchain/artifacts/
+blockchain/cache/
+
+# Local runtime logs and PIDs from background dev processes.
+.runtime/
+
+# Local environment files.
+.env
+.env.local
+
+# OS/editor noise.
+.DS_Store
+Thumbs.db

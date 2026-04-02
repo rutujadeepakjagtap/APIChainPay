@@ -1,0 +1,371 @@
+/* Global styles for the APIChainPay demo frontend. */
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;700&display=swap");
+
+:root {
+  --bg: #09121f;
+  --bg-soft: #0f1d2e;
+  --panel: rgba(16, 29, 46, 0.88);
+  --panel-border: rgba(142, 188, 255, 0.18);
+  --text: #eef5ff;
+  --muted: #9fb5d1;
+  --accent: #55d6be;
+  --accent-strong: #8ee6d7;
+  --accent-warm: #ffb66e;
+  --danger: #ff8f8f;
+  --shadow: 0 24px 80px rgba(1, 11, 22, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: "Space Grotesk", "Segoe UI", sans-serif;
+  color: var(--text);
+  background:
+    radial-gradient(circle at top left, rgba(85, 214, 190, 0.16), transparent 28%),
+    radial-gradient(circle at top right, rgba(255, 182, 110, 0.16), transparent 22%),
+    linear-gradient(160deg, #040913 0%, #0a1522 48%, #12253a 100%);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.page-shell {
+  width: min(1180px, calc(100vw - 32px));
+  margin: 0 auto;
+  padding: 24px 0 56px;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 28px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px);
+}
+
+.section-card {
+  margin-top: 22px;
+  padding: 28px;
+}
+
+.hero {
+  margin-top: 22px;
+  padding: 34px;
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent-strong);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.02;
+}
+
+h1 {
+  font-size: clamp(2.8rem, 7vw, 5.2rem);
+  max-width: 11ch;
+}
+
+h2 {
+  font-size: clamp(1.8rem, 3vw, 2.6rem);
+}
+
+h3 {
+  font-size: 1.3rem;
+}
+
+.hero-copy,
+.hint,
+.warning-text,
+.step-card p,
+.market-preview p {
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.cta-row,
+.wallet-actions,
+.form-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.action-button,
+.ghost-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 0.9rem 1.25rem;
+  border: 1px solid rgba(142, 230, 215, 0.34);
+  transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+  cursor: pointer;
+}
+
+.action-button {
+  background: linear-gradient(120deg, var(--accent) 0%, #4bd0f8 100%);
+  color: #04111e;
+  font-weight: 700;
+}
+
+.action-button.secondary,
+.ghost-link {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+
+.action-button:hover,
+.ghost-link:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.action-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+  transform: none;
+}
+
+.stat-grid,
+.balances-grid,
+.controls-grid,
+.steps-grid,
+.market-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stat-card,
+.metric-card,
+.step-card,
+.market-preview,
+.inner-panel {
+  padding: 18px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.stat-card span,
+.metric-card span {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.stat-card strong,
+.metric-card strong {
+  font-size: 1.1rem;
+}
+
+.wallet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.steps-grid,
+.controls-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.market-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.api-grid {
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+}
+
+.price-tag {
+  margin: 10px 0;
+  color: var(--accent-warm);
+  font-weight: 700;
+}
+
+.mono {
+  font-family: "IBM Plex Mono", monospace;
+  word-break: break-all;
+}
+
+.status-banner {
+  margin: 18px 0 0;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(85, 214, 190, 0.1);
+  border: 1px solid rgba(85, 214, 190, 0.25);
+}
+
+.warning-text {
+  color: var(--danger);
+}
+
+.balances-grid {
+  margin-top: 18px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.controls-grid {
+  margin-top: 18px;
+}
+
+.form-row {
+  margin-top: 14px;
+}
+
+input,
+textarea {
+  width: 100%;
+  padding: 0.9rem 1rem;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 15, 27, 0.9);
+  color: var(--text);
+}
+
+.field-label {
+  display: block;
+  margin: 14px 0 8px;
+  color: var(--muted);
+}
+
+.code-input,
+.response-box pre {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.92rem;
+}
+
+.api-card {
+  padding: 22px;
+}
+
+.api-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.status-pill {
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.78rem;
+}
+
+.status-pill.live {
+  background: rgba(85, 214, 190, 0.15);
+  color: var(--accent-strong);
+}
+
+.status-pill.offline {
+  background: rgba(255, 143, 143, 0.15);
+  color: var(--danger);
+}
+
+.response-box {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(4, 11, 19, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.response-box pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  color: var(--accent-strong);
+}
+
+.history-list {
+  display: grid;
+  gap: 12px;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.history-meta {
+  display: grid;
+  gap: 6px;
+  text-align: right;
+}
+
+@media (max-width: 900px) {
+  .hero-grid,
+  .steps-grid,
+  .controls-grid,
+  .balances-grid,
+  .market-grid,
+  .stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .wallet-bar,
+  .history-row,
+  .section-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .history-meta {
+    text-align: left;
+  }
+}

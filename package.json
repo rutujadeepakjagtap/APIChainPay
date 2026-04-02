@@ -1,0 +1,38 @@
+{
+  "name": "apichainpay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "APIChainPay is a full-stack demo for decentralized API micropayments on Ethereum-compatible L2 networks.",
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n backend,frontend -c cyan,magenta \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "node backend/server.js",
+    "dev:frontend": "next dev frontend --port 3000",
+    "chain": "hardhat node",
+    "compile": "hardhat compile",
+    "deploy": "hardhat run blockchain/scripts/deploy.js --network localhost",
+    "test": "hardhat test",
+    "lint": "next lint frontend"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.0.2",
+    "@tanstack/react-query": "^5.56.2",
+    "@wagmi/core": "^2.22.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "ethers": "^6.13.2",
+    "express": "^4.21.0",
+    "next": "^14.2.15",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "viem": "^2.21.15",
+    "wagmi": "^2.12.12"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "concurrently": "^9.0.1",
+    "hardhat": "^2.22.16"
+  }
+}
