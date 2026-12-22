@@ -120,6 +120,54 @@ npm install
 
 Optional: copy `.env.example` to `.env` if you want to override ports, RPC URLs, or the operator wallet.
 
+## Required Node Version
+
+This repo requires Node `20.18.0` for local startup. `npm run dev:local` now fails fast on unsupported Node versions instead of trying to boot a partial stack.
+
+```bash
+nvm use
+```
+
+If you do not use `nvm`, install Node `20.18.0` manually before running `npm install` or any local dev command.
+
+## Run Everything With One Command
+
+From the project root:
+
+```bash
+npm run dev:local
+```
+
+This command:
+
+- Verifies that Node `20.x` is active
+- Verifies required local packages are installed
+- Clears stale `.runtime` logs and PIDs
+- Frees ports `3000`, `4000`, and `8545`
+- Starts the local Hardhat chain
+- Deploys the contracts to localhost
+- Starts the backend on `http://127.0.0.1:4000`
+- Starts the frontend on `http://127.0.0.1:3000`
+
+This is now the default way to run the full demo locally.
+
+## Troubleshooting Local Startup
+
+- Wrong Node version:
+  Use `node -v` to confirm the active runtime. If it is not `20.18.0`, run `nvm use` and then `npm install`.
+- Missing packages:
+  If `npm run dev:local` reports missing tools like `next`, `hardhat`, `concurrently`, or `eslint`, reinstall dependencies with `npm install` while Node 20 is active.
+- Stale port listeners:
+  `npm run dev:local` will reclaim ports `3000`, `4000`, and `8545` after preflight succeeds. If you still have a conflict, stop any manually started `node` or `hardhat` processes and retry.
+- Backend returns `503` on `/api/ready`:
+  This means the Express server is up but the local RPC at `http://127.0.0.1:8545` is not ready yet. Start the full stack with `npm run dev:local`, or bring up the chain first with `npm run chain` before running `npm run deploy`.
+- `/api/health` responds with `200` but reports `ready: false`:
+  This is the expected startup status document for the frontend. Inspect the embedded `rpc` and `contracts` fields to see whether the chain or deployment metadata is still missing.
+- Chain was restarted after a successful deploy:
+  The contract addresses remain in `contracts.json`, but the fresh local chain no longer has bytecode at those addresses. Run `npm run deploy` again, or restart everything with `npm run dev:local`.
+- Startup fails mid-boot:
+  Check the matching logs in `.runtime`, such as `.runtime/chain.err.log`, `.runtime/deploy.err.log`, `.runtime/backend.err.log`, or `.runtime/frontend.err.log`.
+
 ## Run a Local Blockchain
 
 From the project root:
@@ -160,6 +208,8 @@ This starts:
 - Backend: `http://127.0.0.1:4000`
 - Frontend: `http://127.0.0.1:3000`
 
+Use this manual flow only if you intentionally want separate processes. For the normal local workflow, prefer `npm run dev:local`.
+
 ## Testing
 
 Compile contracts:
@@ -172,6 +222,12 @@ Run tests:
 
 ```bash
 npm test
+```
+
+Create a production frontend build:
+
+```bash
+npm run build
 ```
 
 ## MetaMask Localhost Setup

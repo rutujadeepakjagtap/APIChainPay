@@ -17,7 +17,9 @@ import {
   buildGatewayMessage,
   contractAddresses,
   contractsReady,
+  fetchBackendHealth,
   formatUsdLike,
+  getStartupMessage,
   localChain,
   toTokenUnits,
   zeroAddress,
@@ -39,7 +41,7 @@ export default function Dashboard() {
 
   const deployed = contractsReady();
 
-  const tokenBalance = useReadContract({
+  const { data: tokenBalanceData = 0n, refetch: refetchTokenBalance } = useReadContract({
     abi: abis.MockUSDC,
     address: contractAddresses.mockUSDC,
     functionName: "balanceOf",
@@ -49,7 +51,7 @@ export default function Dashboard() {
     },
   });
 
-  const escrowBalance = useReadContract({
+  const { data: escrowBalanceData = 0n, refetch: refetchEscrowBalance } = useReadContract({
     abi: abis.Escrow,
     address: contractAddresses.escrow,
     functionName: "availableBalance",
@@ -62,6 +64,15 @@ export default function Dashboard() {
   useEffect(() => {
     async function loadApis() {
       try {
+        const health = await fetchBackendHealth();
+        const startupMessage = getStartupMessage(health);
+
+        if (startupMessage) {
+          setApis([]);
+          setStatus(startupMessage);
+          return;
+        }
+
         const response = await fetch(`${backendBaseUrl}/api/listings`);
         const data = await response.json();
 
@@ -79,33 +90,37 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
+    async function syncWalletState() {
+      try {
+        const nextHistory = await fetchUsageHistory(address);
+
+        if (!cancelled) {
+          setHistory(nextHistory);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setStatus(error.message);
+        }
+      }
+    }
+
     if (!address) {
       setHistory([]);
       return;
     }
 
-    loadHistory(address);
+    void syncWalletState();
 
     if (deployed) {
-      tokenBalance.refetch();
-      escrowBalance.refetch();
+      void Promise.all([refetchTokenBalance(), refetchEscrowBalance()]);
     }
-  }, [address, deployed]);
 
-  async function loadHistory(walletAddress) {
-    try {
-      const response = await fetch(`${backendBaseUrl}/api/history/${walletAddress}`);
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to load usage history.");
-      }
-
-      setHistory(data.history || []);
-    } catch (error) {
-      setStatus(error.message);
-    }
-  }
+    return () => {
+      cancelled = true;
+    };
+  }, [address, deployed, refetchEscrowBalance, refetchTokenBalance]);
 
   async function waitForTransaction(hash) {
     if (!publicClient) {
@@ -115,7 +130,7 @@ export default function Dashboard() {
     await publicClient.waitForTransactionReceipt({ hash });
 
     if (address) {
-      await Promise.all([tokenBalance.refetch(), escrowBalance.refetch()]);
+      await Promise.all([refetchTokenBalance(), refetchEscrowBalance()]);
     }
   }
 
@@ -241,11 +256,13 @@ export default function Dashboard() {
       // Give the local RPC a brief moment to expose the new event to the history query.
       await new Promise((resolve) => setTimeout(resolve, 1200));
 
+      const nextHistory = await fetchUsageHistory(address);
+
       await Promise.all([
-        tokenBalance.refetch(),
-        escrowBalance.refetch(),
-        loadHistory(address),
+        refetchTokenBalance(),
+        refetchEscrowBalance(),
       ]);
+      setHistory(nextHistory);
     } catch (error) {
       setStatus(error.shortMessage || error.message);
     } finally {
@@ -270,8 +287,8 @@ export default function Dashboard() {
 
         {!deployed ? (
           <p className="warning-text">
-            Contracts are not deployed yet. Start `npx hardhat node`, run `npm run deploy`, then
-            refresh this page.
+            Contracts are not deployed yet. Start the full stack with `npm run dev:local`, or run
+            `npm run chain` and `npm run deploy` before refreshing this page.
           </p>
         ) : null}
 
@@ -280,11 +297,11 @@ export default function Dashboard() {
         <div className="balances-grid">
           <div className="metric-card">
             <span>Wallet mUSDC</span>
-            <strong>{formatUsdLike(tokenBalance.data || 0n)}</strong>
+            <strong>{formatUsdLike(tokenBalanceData)}</strong>
           </div>
           <div className="metric-card">
             <span>Escrow balance</span>
-            <strong>{formatUsdLike(escrowBalance.data || 0n)}</strong>
+            <strong>{formatUsdLike(escrowBalanceData)}</strong>
           </div>
           <div className="metric-card">
             <span>Network</span>
@@ -387,4 +404,22 @@ export default function Dashboard() {
       </section>
     </main>
   );
+}
+
+async function fetchUsageHistory(walletAddress) {
+  const health = await fetchBackendHealth();
+  const startupMessage = getStartupMessage(health);
+
+  if (startupMessage) {
+    throw new Error(startupMessage);
+  }
+
+  const response = await fetch(`${backendBaseUrl}/api/history/${walletAddress}`);
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.message || "Unable to load usage history.");
+  }
+
+  return data.history || [];
 }

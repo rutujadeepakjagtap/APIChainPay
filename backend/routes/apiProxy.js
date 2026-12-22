@@ -2,6 +2,7 @@
 const express = require("express");
 
 const {
+  describeGatewayError,
   ensureEscrowBalance,
   ensureFreshRequest,
   forwardApiRequest,
@@ -72,7 +73,7 @@ router.post("/:slug", async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: error.message || "Unexpected gateway failure.",
+      message: describeGatewayError(error, "processing the paid API request"),
     });
   }
 });

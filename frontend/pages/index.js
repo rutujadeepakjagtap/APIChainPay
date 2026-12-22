@@ -3,7 +3,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import WalletConnect from "../components/WalletConnect";
-import { backendBaseUrl, formatUsdLike, ipfsUrl } from "../lib/blockchain";
+import {
+  backendBaseUrl,
+  fetchBackendHealth,
+  formatUsdLike,
+  getStartupMessage,
+  ipfsUrl,
+} from "../lib/blockchain";
 
 export default function Home() {
   const [apis, setApis] = useState([]);
@@ -14,6 +20,15 @@ export default function Home() {
   useEffect(() => {
     async function loadListings() {
       try {
+        const health = await fetchBackendHealth();
+        const startupMessage = getStartupMessage(health);
+
+        if (startupMessage) {
+          setApis([]);
+          setMessage(startupMessage);
+          return;
+        }
+
         const response = await fetch(`${backendBaseUrl}/api/listings`);
         const data = await response.json();
 

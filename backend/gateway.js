@@ -11,6 +11,14 @@ const usedNonces = new Set();
 
 let cachedContext;
 
+function getRpcUrl() {
+  return process.env.RPC_URL || contracts.rpcUrl || "http://127.0.0.1:8545";
+}
+
+function getOperatorPrivateKey() {
+  return process.env.OPERATOR_PRIVATE_KEY || HARDHAT_OPERATOR_KEY;
+}
+
 function buildGatewayMessage(payload) {
   return [
     "APIChainPay request authorization",
@@ -35,7 +43,32 @@ function contractsReady() {
 function assertContractsReady() {
   if (!contractsReady()) {
     throw new Error(
-      "Contracts are not deployed yet. Run `npm run deploy` after starting `npx hardhat node`."
+      "Contracts are not deployed yet. Start the local chain and run `npm run dev:local` or `npm run deploy`."
+    );
+  }
+}
+
+async function getOnchainDeploymentStatus(provider) {
+  const entries = Object.entries(contracts.addresses || {});
+  const codes = await Promise.all(
+    entries.map(([, address]) => provider.getCode(address))
+  );
+  const missingContracts = entries
+    .filter(([, address], index) => !address || address === ZERO_ADDRESS || codes[index] === "0x")
+    .map(([name]) => name);
+
+  return {
+    ready: missingContracts.length === 0,
+    missingContracts,
+  };
+}
+
+async function ensureOnchainContractsReady(provider) {
+  const deployment = await getOnchainDeploymentStatus(provider);
+
+  if (!deployment.ready) {
+    throw new Error(
+      "Contracts are not deployed on the connected chain. Start the local chain and run `npm run deploy` or `npm run dev:local`."
     );
   }
 }
@@ -47,8 +80,8 @@ function getContext() {
     return cachedContext;
   }
 
-  const rpcUrl = process.env.RPC_URL || contracts.rpcUrl || "http://127.0.0.1:8545";
-  const operatorPrivateKey = process.env.OPERATOR_PRIVATE_KEY || HARDHAT_OPERATOR_KEY;
+  const rpcUrl = getRpcUrl();
+  const operatorPrivateKey = getOperatorPrivateKey();
 
   const provider = new ethers.JsonRpcProvider(rpcUrl);
   const signer = new ethers.Wallet(operatorPrivateKey, provider);
@@ -73,6 +106,80 @@ function getContext() {
   return cachedContext;
 }
 
+function isRpcUnavailableError(error) {
+  const message = String(error?.message || "").toLowerCase();
+
+  return [
+    "econnrefused",
+    "failed to detect network",
+    "network error",
+    "missing response",
+    "socket hang up",
+    "timeout",
+    "connect",
+  ].some((fragment) => message.includes(fragment));
+}
+
+function describeGatewayError(error, action) {
+  if (!error) {
+    return `Unexpected failure while ${action}.`;
+  }
+
+  if (String(error.message || "").includes("Contracts are not deployed")) {
+    return error.message;
+  }
+
+  if (isRpcUnavailableError(error)) {
+    return `RPC unavailable while ${action}. Start the local chain with \`npm run dev:local\` or \`npm run chain\`.`;
+  }
+
+  return error.message || `Unexpected failure while ${action}.`;
+}
+
+async function getReadinessStatus() {
+  const rpcUrl = getRpcUrl();
+  const hasDeploymentMetadata = contractsReady();
+  const readiness = {
+    rpc: {
+      ok: false,
+      url: rpcUrl,
+      message: `RPC unavailable at ${rpcUrl}. Start the local chain with \`npm run dev:local\` or \`npm run chain\`.`,
+    },
+    contracts: {
+      ready: false,
+      metadataLoaded: hasDeploymentMetadata,
+      missingContracts: [],
+      message: hasDeploymentMetadata
+        ? "Deployment metadata is loaded."
+        : "Contracts are not deployed yet. Run `npm run dev:local` or `npm run deploy` after the chain is up.",
+    },
+  };
+
+  try {
+    const provider = new ethers.JsonRpcProvider(rpcUrl);
+    const latestBlock = await provider.getBlockNumber();
+    readiness.rpc = {
+      ok: true,
+      url: rpcUrl,
+      latestBlock,
+      message: `Connected to local chain at ${rpcUrl}.`,
+    };
+
+    if (hasDeploymentMetadata) {
+      const deployment = await getOnchainDeploymentStatus(provider);
+      readiness.contracts.ready = deployment.ready;
+      readiness.contracts.missingContracts = deployment.missingContracts;
+      readiness.contracts.message = deployment.ready
+        ? "Deployment metadata is loaded and contracts are deployed on the connected chain."
+        : "Contracts are not deployed on the connected chain. Run `npm run deploy` after the chain is up.";
+    }
+  } catch (error) {
+    readiness.rpc.error = error.message;
+  }
+
+  return readiness;
+}
+
 function normalizeListing(rawListing) {
   return {
     id: Number(rawListing.id),
@@ -86,16 +193,21 @@ function normalizeListing(rawListing) {
 }
 
 async function listApis() {
-  const { apiRegistry } = getContext();
-  const apiCount = Number(await apiRegistry.apiCount());
-  const listings = [];
+  try {
+    const { provider, apiRegistry } = getContext();
+    await ensureOnchainContractsReady(provider);
+    const apiCount = Number(await apiRegistry.apiCount());
+    const listings = [];
 
-  for (let apiId = 0; apiId < apiCount; apiId += 1) {
-    const listing = await apiRegistry.getAPI(apiId);
-    listings.push(normalizeListing(listing));
+    for (let apiId = 0; apiId < apiCount; apiId += 1) {
+      const listing = await apiRegistry.getAPI(apiId);
+      listings.push(normalizeListing(listing));
+    }
+
+    return listings;
+  } catch (error) {
+    throw new Error(describeGatewayError(error, "loading API listings"));
   }
-
-  return listings;
 }
 
 async function getApiBySlug(slug) {
@@ -131,14 +243,19 @@ function ensureFreshRequest(payload) {
 }
 
 async function ensureEscrowBalance(user, fee) {
-  const { escrow } = getContext();
-  const balance = await escrow.availableBalance(user);
+  try {
+    const { provider, escrow } = getContext();
+    await ensureOnchainContractsReady(provider);
+    const balance = await escrow.availableBalance(user);
 
-  if (balance < fee) {
-    throw new Error("Insufficient escrow balance");
+    if (balance < fee) {
+      throw new Error("Insufficient escrow balance");
+    }
+
+    return balance;
+  } catch (error) {
+    throw new Error(describeGatewayError(error, "checking the escrow balance"));
   }
-
-  return balance;
 }
 
 function resolveProviderUrl(api) {
@@ -154,28 +271,34 @@ function resolveProviderUrl(api) {
 }
 
 async function forwardApiRequest(api, body) {
-  const response = await fetch(resolveProviderUrl(api), {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-    },
-    body: JSON.stringify(body || {}),
-  });
-
-  const rawBody = await response.text();
-  let parsedBody = rawBody;
-
   try {
-    parsedBody = JSON.parse(rawBody);
-  } catch (error) {
-    // Plain text payloads are allowed for simple demo providers.
-  }
+    const response = await fetch(resolveProviderUrl(api), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body || {}),
+    });
 
-  return {
-    ok: response.ok,
-    status: response.status,
-    data: parsedBody,
-  };
+    const rawBody = await response.text();
+    let parsedBody = rawBody;
+
+    try {
+      parsedBody = JSON.parse(rawBody);
+    } catch (error) {
+      // Plain text payloads are allowed for simple demo providers.
+    }
+
+    return {
+      ok: response.ok,
+      status: response.status,
+      data: parsedBody,
+    };
+  } catch (error) {
+    throw new Error(
+      `Provider route error while calling ${api.endpoint}. Check PROVIDER_BASE_URL and the backend startup state. ${error.message}`
+    );
+  }
 }
 
 function buildRequestId(user, payload) {
@@ -191,68 +314,85 @@ function buildRequestId(user, payload) {
 }
 
 async function recordUsage(user, apiId, payload) {
-  const { metering } = getContext();
-  const requestId = buildRequestId(user, payload);
-  const transaction = await metering.recordCall(user, apiId, requestId);
-  const receipt = await transaction.wait();
+  try {
+    const { provider, metering } = getContext();
+    await ensureOnchainContractsReady(provider);
+    const requestId = buildRequestId(user, payload);
+    const transaction = await metering.recordCall(user, apiId, requestId);
+    const receipt = await transaction.wait();
 
-  return {
-    requestId,
-    txHash: transaction.hash,
-    blockNumber: receipt.blockNumber,
-  };
+    return {
+      requestId,
+      txHash: transaction.hash,
+      blockNumber: receipt.blockNumber,
+    };
+  } catch (error) {
+    throw new Error(describeGatewayError(error, "recording onchain usage"));
+  }
 }
 
 async function getUsageHistory(user) {
-  const { provider, metering } = getContext();
-  const startBlock = contracts.deploymentBlock || 0;
-  const latestBlock = await provider.getBlockNumber();
-  const eventFilter = metering.filters.CallLogged();
-  const logs = await metering.queryFilter(eventFilter, startBlock, latestBlock);
-  const listings = await listApis();
-  const listingMap = new Map(listings.map((listing) => [listing.id, listing]));
+  try {
+    const { provider, metering } = getContext();
+    await ensureOnchainContractsReady(provider);
+    const startBlock = contracts.deploymentBlock || 0;
+    const latestBlock = await provider.getBlockNumber();
+    const eventFilter = metering.filters.CallLogged();
+    const logs = await metering.queryFilter(eventFilter, startBlock, latestBlock);
+    const listings = await listApis();
+    const listingMap = new Map(listings.map((listing) => [listing.id, listing]));
 
-  return logs
-    .map((log) => {
-      const listing = listingMap.get(Number(log.args.apiId));
-      return {
-        blockNumber: log.blockNumber,
-        txHash: log.transactionHash,
-        user: log.args.user,
-        apiId: Number(log.args.apiId),
-        apiName: listing?.name || `API #${Number(log.args.apiId)}`,
-        endpoint: listing?.endpoint || "unknown",
-        fee: log.args.fee.toString(),
-        provider: log.args.provider,
-        requestId: log.args.requestId,
-        timestamp: Number(log.args.timestamp),
-      };
-    })
-    .filter((entry) => entry.user.toLowerCase() === user.toLowerCase())
-    .sort((a, b) => b.blockNumber - a.blockNumber);
+    return logs
+      .map((log) => {
+        const listing = listingMap.get(Number(log.args.apiId));
+        return {
+          blockNumber: log.blockNumber,
+          txHash: log.transactionHash,
+          user: log.args.user,
+          apiId: Number(log.args.apiId),
+          apiName: listing?.name || `API #${Number(log.args.apiId)}`,
+          endpoint: listing?.endpoint || "unknown",
+          fee: log.args.fee.toString(),
+          provider: log.args.provider,
+          requestId: log.args.requestId,
+          timestamp: Number(log.args.timestamp),
+        };
+      })
+      .filter((entry) => entry.user.toLowerCase() === user.toLowerCase())
+      .sort((a, b) => b.blockNumber - a.blockNumber);
+  } catch (error) {
+    throw new Error(describeGatewayError(error, "loading usage history"));
+  }
 }
 
 async function getWalletSnapshot(address) {
-  const { token, escrow } = getContext();
-  const [walletBalance, escrowBalance] = await Promise.all([
-    token.balanceOf(address),
-    escrow.availableBalance(address),
-  ]);
+  try {
+    const { provider, token, escrow } = getContext();
+    await ensureOnchainContractsReady(provider);
+    const [walletBalance, escrowBalance] = await Promise.all([
+      token.balanceOf(address),
+      escrow.availableBalance(address),
+    ]);
 
-  return {
-    address,
-    walletBalance: walletBalance.toString(),
-    escrowBalance: escrowBalance.toString(),
-  };
+    return {
+      address,
+      walletBalance: walletBalance.toString(),
+      escrowBalance: escrowBalance.toString(),
+    };
+  } catch (error) {
+    throw new Error(describeGatewayError(error, "loading wallet balances"));
+  }
 }
 
 module.exports = {
   buildGatewayMessage,
   contractsReady,
+  describeGatewayError,
   ensureEscrowBalance,
   ensureFreshRequest,
   forwardApiRequest,
   getApiBySlug,
+  getReadinessStatus,
   getUsageHistory,
   getWalletSnapshot,
   listApis,

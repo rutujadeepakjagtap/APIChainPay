@@ -14,7 +14,7 @@ export default function APICard({ api, loading, onCall, response }) {
   useEffect(() => {
     setBodyText(getDefaultRequestBody(api));
     setError("");
-  }, [api.id, api.endpoint]);
+  }, [api]);
 
   async function handleCall() {
     try {

@@ -36,15 +36,59 @@ export const localChain = defineChain({
 
 export const contractAddresses = contracts.addresses;
 export const abis = contracts.abis;
+export const walletConnectors = [
+  injected({
+    target: "metaMask",
+    shimDisconnect: true,
+    unstable_shimAsyncInject: 1_000,
+  }),
+  injected({
+    shimDisconnect: true,
+    unstable_shimAsyncInject: 1_000,
+  }),
+];
 
 export const wagmiConfig = createConfig({
   chains: [localChain],
-  connectors: [injected()],
+  connectors: walletConnectors,
   transports: {
     [localChain.id]: http(rpcUrl),
   },
   ssr: true,
 });
+
+export async function fetchBackendHealth() {
+  try {
+    const response = await fetch(`${backendBaseUrl}/api/health`);
+    const data = await response.json();
+
+    return {
+      ok: response.ok,
+      data,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error,
+    };
+  }
+}
+
+export function getStartupMessage(healthResult) {
+  if (!healthResult?.ok) {
+    return `Backend is unavailable at ${backendBaseUrl}. Start the full stack with \`npm run dev:local\`.`;
+  }
+
+  if (healthResult.data?.rpc && !healthResult.data.rpc.ok) {
+    return healthResult.data.rpc.message;
+  }
+
+  if (healthResult.data?.contracts && !healthResult.data.contracts.ready) {
+    return healthResult.data.contracts.message;
+  }
+
+  return "";
+}
 
 export function contractsReady() {
   return Object.values(contractAddresses || {}).every(

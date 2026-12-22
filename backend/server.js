@@ -7,7 +7,13 @@ const cors = require("cors");
 const express = require("express");
 
 const apiProxyRouter = require("./routes/apiProxy");
-const { contractsReady, getUsageHistory, getWalletSnapshot, listApis } = require("./gateway");
+const {
+  describeGatewayError,
+  getReadinessStatus,
+  getUsageHistory,
+  getWalletSnapshot,
+  listApis,
+} = require("./gateway");
 
 const app = express();
 const port = Number(process.env.BACKEND_PORT || 4000);
@@ -32,12 +38,28 @@ app.use(
 );
 app.use(express.json());
 
-app.get("/api/health", (req, res) => {
-  res.json({
+function buildHealthPayload(readiness) {
+  const isReady = readiness.rpc.ok && readiness.contracts.ready;
+
+  return {
     success: true,
+    live: true,
+    ready: isReady,
     service: "APIChainPay Gateway",
-    contractsReady: contractsReady(),
-  });
+    ...readiness,
+  };
+}
+
+app.get("/api/health", async (req, res) => {
+  const readiness = await getReadinessStatus();
+  res.json(buildHealthPayload(readiness));
+});
+
+app.get("/api/ready", async (req, res) => {
+  const readiness = await getReadinessStatus();
+  const payload = buildHealthPayload(readiness);
+
+  res.status(payload.ready ? 200 : 503).json(payload);
 });
 
 app.get("/api/listings", async (req, res) => {
@@ -48,9 +70,9 @@ app.get("/api/listings", async (req, res) => {
       apis,
     });
   } catch (error) {
-    res.status(500).json({
+    res.status(503).json({
       success: false,
-      message: error.message,
+      message: describeGatewayError(error, "loading API listings"),
     });
   }
 });
@@ -63,9 +85,9 @@ app.get("/api/history/:address", async (req, res) => {
       history,
     });
   } catch (error) {
-    res.status(500).json({
+    res.status(503).json({
       success: false,
-      message: error.message,
+      message: describeGatewayError(error, "loading usage history"),
     });
   }
 });
@@ -78,9 +100,9 @@ app.get("/api/balance/:address", async (req, res) => {
       snapshot,
     });
   } catch (error) {
-    res.status(500).json({
+    res.status(503).json({
       success: false,
-      message: error.message,
+      message: describeGatewayError(error, "loading wallet balances"),
     });
   }
 });

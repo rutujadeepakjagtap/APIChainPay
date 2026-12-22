@@ -1,16 +1,60 @@
 // Wallet connection strip used across the landing page and dashboard.
 import Link from "next/link";
-import { useAccount, useChainId, useConnect, useDisconnect } from "wagmi";
+import { useState } from "react";
+import {
+  useAccount,
+  useChainId,
+  useConnect,
+  useDisconnect,
+  useSwitchChain,
+} from "wagmi";
 
 import { localChain, shortenAddress } from "../lib/blockchain";
 
 export default function WalletConnect() {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
-  const { connect, connectors, isPending } = useConnect();
+  const [connectMessage, setConnectMessage] = useState("");
+  const { connectAsync, connectors, error, isPending, reset } = useConnect();
   const { disconnect } = useDisconnect();
+  const { switchChainAsync, isPending: isSwitchingChain } = useSwitchChain();
 
-  const connector = connectors[0];
+  const connector =
+    connectors.find((item) => item.id === "metaMask" || item.name === "MetaMask") ||
+    connectors[0];
+
+  async function handleConnect() {
+    if (!connector) {
+      setConnectMessage(
+        "MetaMask was not detected in this browser. Open the MetaMask extension and refresh the page."
+      );
+      return;
+    }
+
+    try {
+      reset();
+      setConnectMessage("Approve the wallet connection in MetaMask.");
+      await connectAsync({
+        connector,
+        chainId: localChain.id,
+      });
+      setConnectMessage("");
+    } catch (runtimeError) {
+      setConnectMessage(formatConnectError(runtimeError));
+    }
+  }
+
+  async function handleSwitchNetwork() {
+    try {
+      setConnectMessage(`Approve the network switch to Hardhat Localhost (${localChain.id}).`);
+      await switchChainAsync({
+        chainId: localChain.id,
+      });
+      setConnectMessage("");
+    } catch (runtimeError) {
+      setConnectMessage(formatConnectError(runtimeError));
+    }
+  }
 
   return (
     <div className="wallet-bar panel">
@@ -21,6 +65,9 @@ export default function WalletConnect() {
           <p className="warning-text">
             Switch MetaMask to Hardhat Localhost ({localChain.id}) before sending transactions.
           </p>
+        ) : null}
+        {connectMessage || error ? (
+          <p className="warning-text">{connectMessage || formatConnectError(error)}</p>
         ) : null}
       </div>
 
@@ -35,16 +82,55 @@ export default function WalletConnect() {
           <button
             className="action-button"
             disabled={!connector || isPending}
-            onClick={() => connect({ connector })}
+            onClick={handleConnect}
           >
-            {isPending ? "Connecting..." : "Connect Wallet"}
+            {isPending ? "Connecting..." : "Connect MetaMask"}
           </button>
         ) : (
-          <button className="action-button secondary" onClick={() => disconnect()}>
-            Disconnect
-          </button>
+          <>
+            {chainId !== localChain.id ? (
+              <button
+                className="action-button"
+                disabled={isSwitchingChain}
+                onClick={handleSwitchNetwork}
+              >
+                {isSwitchingChain ? "Switching..." : "Switch Network"}
+              </button>
+            ) : null}
+            <button className="action-button secondary" onClick={() => disconnect()}>
+              Disconnect
+            </button>
+          </>
         )}
       </div>
     </div>
   );
+}
+
+function formatConnectError(error) {
+  const message = error?.shortMessage || error?.message || "";
+
+  if (!message) {
+    return "Unable to connect to MetaMask.";
+  }
+
+  const normalized = message.toLowerCase();
+
+  if (normalized.includes("provider not found")) {
+    return "MetaMask was not detected. Open the extension, unlock it, and refresh the page.";
+  }
+
+  if (normalized.includes("user rejected")) {
+    return "The MetaMask request was rejected. Open MetaMask and approve the connection request.";
+  }
+
+  if (normalized.includes("already pending") || normalized.includes("resource unavailable")) {
+    return "A MetaMask request is already open. Open the extension and finish or cancel it first.";
+  }
+
+  if (normalized.includes("chain") && normalized.includes("not configured")) {
+    return `Hardhat Localhost (${localChain.id}) is not configured in MetaMask yet. Approve the network add request in MetaMask.`;
+  }
+
+  return message;
 }
